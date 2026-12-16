@@ -1,0 +1,57 @@
+# Same two steps as make.ps1: FontForge, then fontTools.
+# make.ps1 runs every variant. This tree vendors Regular only, so the job
+# passes --debug and runs the default 1:2 entry (empty flags, folder token "-").
+
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: FontForge then fontTools
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FontForge
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fontforge
+
+      - name: Install Python packages
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+
+      - name: FontForge
+        run: fontforge -lang=py -script fontforge_script.py --debug
+
+      - name: fontTools
+        run: .venv/bin/python fonttools_script.py
+
+      - name: Move TTFs the way make.ps1 does
+        run: |
+          version="$(awk -F= '/^VERSION/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' build.ini)"
+          timestamp="$(date -u +%Y%m%d%H%M%S)"
+          dest="release_files/build_${timestamp}/UdonGothic_${version}"
+          mkdir -p "${dest}"
+          shopt -s nullglob
+          files=(build/UdonGothic*-*.ttf)
+          if (( ${#files[@]} == 0 )); then
+            echo "No TTF matched build/UdonGothic*-*.ttf" >&2
+            exit 1
+          fi
+          mv "${files[@]}" "${dest}/"
+          cp LICENSE "${dest}/"
+          find release_files -type f -print
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UdonGothic-${{ github.sha }}
+          path: |
+            release_files/**/*.ttf
+            release_files/**/LICENSE
+          if-no-files-found: error
