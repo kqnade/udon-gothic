@@ -124,11 +124,7 @@ jobs:
             printf '%s\n' "${files[@]}" >&2
             exit 1
           fi
-          notes="Udon Gothic ${version}.
-
-Eight cuts: Regular (400) and Bold (700), each at 1:2 and at 3:5 (UDEV 35), each with ligatures off and on (LG).
-
-A push to main replaces this release and points the ${version} tag at that commit."
+          notes="Udon Gothic ${version}. Eight cuts: Regular (400) and Bold (700), each at 1:2 and at 3:5 (UDEV 35), each with ligatures off and on (LG). A push to main replaces this release and points the ${version} tag at that commit."
           if gh release view "${version}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release delete "${version}" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag
           fi
