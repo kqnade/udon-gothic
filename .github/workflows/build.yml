@@ -1,11 +1,11 @@
-# Same two steps as make.ps1: FontForge, then fontTools.
-# make.ps1 runs every variant. This tree vendors Regular only, so the job
-# passes --debug and runs the default 1:2 entry (empty flags, folder token "-").
+# FontForge, then fontTools, for the eight cuts this repo can build.
+# A push to main also publishes those TTFs on the GitHub Release for VERSION.
 
 name: Build
 
 on:
   push:
+    branches: [main, cursor/eight-cut-release-47fb]
   pull_request:
   workflow_dispatch:
 
@@ -13,8 +13,29 @@ jobs:
   build:
     name: FontForge then fontTools
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Store Bold source fonts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cursor/eight-cut-release-47fb'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          om=source/OpenMono-Bold.ttf.b64
+          parts=(source/BIZUDGothic-Bold.ttf.b64.part-*)
+          if [[ ! -f "${om}" || ${#parts[@]} -ne 5 ]]; then
+            exit 0
+          fi
+          base64 -d "${om}" > source/OpenMono-Bold.ttf
+          cat "${parts[@]}" | base64 -d > source/BIZUDGothic-Bold.ttf
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- source/OpenMono-Bold.ttf source/BIZUDGothic-Bold.ttf
+          git rm -f -- "${om}" "${parts[@]}"
+          git commit -m "Store Bold source faces"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Install FontForge
         run: |
@@ -27,26 +48,46 @@ jobs:
           .venv/bin/pip install -r requirements.txt
 
       - name: FontForge
-        run: fontforge -lang=py -script fontforge_script.py --debug
+        run: |
+          set -euo pipefail
+          fontforge -lang=py -script fontforge_script.py
+          fontforge -lang=py -script fontforge_script.py --liga --do-not-delete-build-dir
+          fontforge -lang=py -script fontforge_script.py --35 --do-not-delete-build-dir
+          fontforge -lang=py -script fontforge_script.py --35 --liga --do-not-delete-build-dir
 
       - name: fontTools
-        run: .venv/bin/python fonttools_script.py
-
-      - name: Move TTFs the way make.ps1 does
         run: |
+          set -euo pipefail
+          .venv/bin/python fonttools_script.py -
+          .venv/bin/python fonttools_script.py LG-
+          .venv/bin/python fonttools_script.py 35-
+          .venv/bin/python fonttools_script.py 35LG-
+
+      - name: Collect the eight TTFs
+        run: |
+          set -euo pipefail
           version="$(awk -F= '/^VERSION/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' build.ini)"
-          timestamp="$(date -u +%Y%m%d%H%M%S)"
-          dest="release_files/build_${timestamp}/UdonGothic_${version}"
+          dest="release_files/UdonGothic_${version}"
           mkdir -p "${dest}"
-          shopt -s nullglob
-          files=(build/UdonGothic*-*.ttf)
-          if (( ${#files[@]} == 0 )); then
-            echo "No TTF matched build/UdonGothic*-*.ttf" >&2
-            exit 1
-          fi
-          mv "${files[@]}" "${dest}/"
+          expected=(
+            UdonGothic-Regular.ttf
+            UdonGothic-Bold.ttf
+            UdonGothicLG-Regular.ttf
+            UdonGothicLG-Bold.ttf
+            UdonGothic35-Regular.ttf
+            UdonGothic35-Bold.ttf
+            UdonGothic35LG-Regular.ttf
+            UdonGothic35LG-Bold.ttf
+          )
+          for name in "${expected[@]}"; do
+            if [[ ! -f "build/${name}" ]]; then
+              echo "Missing build/${name}" >&2
+              exit 1
+            fi
+            mv "build/${name}" "${dest}/"
+          done
           cp LICENSE "${dest}/"
-          find release_files -type f -print
+          find "${dest}" -type f -print | sort
 
       - uses: actions/upload-artifact@v4
         with:
@@ -55,3 +96,44 @@ jobs:
             release_files/**/*.ttf
             release_files/**/LICENSE
           if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: UdonGothic-${{ github.sha }}
+          path: dist
+
+      - name: Publish or replace the version release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(awk -F= '/^VERSION/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' build.ini)"
+          mapfile -t files < <(find dist -type f \( -name '*.ttf' -o -name 'LICENSE' \) | sort)
+          if (( ${#files[@]} != 9 )); then
+            echo "Expected 8 TTFs and LICENSE, found ${#files[@]}" >&2
+            printf '%s\n' "${files[@]}" >&2
+            exit 1
+          fi
+          notes="Udon Gothic ${version}.
+
+Eight cuts: Regular (400) and Bold (700), each at 1:2 and at 3:5 (UDEV 35), each with ligatures off and on (LG).
+
+A push to main replaces this release and points the ${version} tag at that commit."
+          if gh release view "${version}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release delete "${version}" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag
+          fi
+          gh release create "${version}" "${files[@]}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "Udon Gothic ${version}" \
+            --notes "${notes}"
