@@ -6,6 +6,7 @@
             "type": "debugpy",
             "request": "launch",
             "program": "${workspaceFolder}/fontforge_script.py",
+            "args": ["--debug"],
             "console": "integratedTerminal",
             "python": "C:/Program Files (x86)/FontForgeBuilds/bin/ffpython.exe"
         },

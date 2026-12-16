@@ -1,9 +1,9 @@
+# スクリプトファイルがある場所に移動する
+Set-Location -Path $PSScriptRoot
+
 # ini から VERSION を取得
 $ini = Get-Content .\build.ini
 $version = ($ini | Select-String -Pattern "VERSION").ToString().Split("=")[1].Trim()
-
-# スクリプトファイルがある場所に移動する
-Set-Location -Path $PSScriptRoot
 # 各ファイルを置くフォルダを作成
 New-Item -ItemType Directory -Force -Path ".\release_files\"
 # ビルドフォルダを削除
@@ -29,11 +29,32 @@ $option_and_output_folder = @(
     @("--hidden-zenkaku-space --35 --jpdoc", "35HSJPDOC-") # ビルド 3:5 全角スペース不可視 JPDOC版
 )
 
-$option_and_output_folder | Foreach-Object -ThrottleLimit 4 -Parallel {
-    Write-Host "fontforge script start. option: `"$($_[0])`""
-    Invoke-Expression "& `"C:\Program Files (x86)\FontForgeBuilds\bin\ffpython.exe`" .\fontforge_script.py --do-not-delete-build-dir $($_[0])" `
-        && Write-Host "fonttools script start. option: `"$($_[1])`"" `
-        && python fonttools_script.py $_[1]
+$failed = @(
+    $option_and_output_folder | Foreach-Object -ThrottleLimit 4 -Parallel {
+        $opt = $_[0].Trim()
+        $token = $_[1]
+        $ff = "C:\Program Files (x86)\FontForgeBuilds\bin\ffpython.exe"
+        $ffArgs = @("--do-not-delete-build-dir")
+        if ($opt.Length -gt 0) {
+            $ffArgs += ($opt -split '\s+')
+        }
+        Write-Host "fontforge script start. option: `"$opt`""
+        & $ff .\fontforge_script.py @ffArgs
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "fontforge failed for $token"
+            return $token
+        }
+        Write-Host "fonttools script start. option: `"$token`""
+        & python .\fonttools_script.py $token
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "fonttools failed for $token"
+            return $token
+        }
+    }
+)
+if ($failed.Count -gt 0) {
+    Write-Error ("Build failed: " + ($failed -join ", "))
+    exit 1
 }
 
 $move_file_src_dest = @(
@@ -48,5 +69,6 @@ $move_dir = ".\release_files\build_$timestamp"
 $move_file_src_dest | Foreach-Object {
     $folder_path = "$move_dir\$($_[1])"
     New-Item -ItemType Directory -Force -Path $folder_path
+    Copy-Item -Path ".\LICENSE" -Destination $folder_path -Force
     Move-Item -Path ".\build\$($_[0])" -Destination $folder_path -Force
 }
