@@ -1,3 +1,7 @@
+# Same two steps as make.ps1: FontForge, then fontTools.
+# make.ps1 runs every variant. This tree vendors Regular only, so the job
+# passes --debug and runs the default 1:2 entry (empty flags, folder token "-").
+
 name: Build
 
 on:
@@ -5,50 +9,12 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build:
     name: FontForge then fontTools
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: Materialize TTF files
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          changed=0
-          if [[ -f source/OpenMono-Regular.ttf.b64 ]]; then
-            base64 -d source/OpenMono-Regular.ttf.b64 > source/OpenMono-Regular.ttf
-            changed=1
-          fi
-          if [[ ! -f source/BIZUDGothic-Regular.ttf ]]; then
-            curl -fsSL -o /tmp/BIZUDGothic.zip "https://github.com/googlefonts/morisawa-biz-ud-gothic/releases/download/v1.051/BIZUDGothic.zip"
-            unzip -p /tmp/BIZUDGothic.zip BIZUDGothic-Regular.ttf > source/BIZUDGothic-Regular.ttf
-            changed=1
-          fi
-          shopt -s nullglob
-          parts=(release/UdonGothic-Regular.ttf.b64.part-*)
-          if (( ${#parts[@]} > 0 )); then
-            cat "${parts[@]}" | base64 -d > release/UdonGothic-Regular.ttf
-            changed=1
-          fi
-          if [[ "${changed}" -eq 0 ]]; then
-            echo "Fonts already materialized"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- source/OpenMono-Regular.ttf source/BIZUDGothic-Regular.ttf release/UdonGothic-Regular.ttf
-          git rm -f --ignore-unmatch -- source/OpenMono-Regular.ttf.b64
-          if (( ${#parts[@]} > 0 )); then
-            git rm -f -- "${parts[@]}"
-          fi
-          git commit -m "Store Regular masters and UdonGothic-Regular.ttf"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Install FontForge
         run: |
