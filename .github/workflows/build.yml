@@ -1,0 +1,88 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: FontForge then fontTools
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Materialize TTF files
+        if: github.event_name == 'push'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          changed=0
+          if [[ -f source/OpenMono-Regular.ttf.b64 ]]; then
+            base64 -d source/OpenMono-Regular.ttf.b64 > source/OpenMono-Regular.ttf
+            changed=1
+          fi
+          if [[ ! -f source/BIZUDGothic-Regular.ttf ]]; then
+            curl -fsSL -o /tmp/BIZUDGothic.zip "https://github.com/googlefonts/morisawa-biz-ud-gothic/releases/download/v1.051/BIZUDGothic.zip"
+            unzip -p /tmp/BIZUDGothic.zip BIZUDGothic-Regular.ttf > source/BIZUDGothic-Regular.ttf
+            changed=1
+          fi
+          shopt -s nullglob
+          parts=(release/UdonGothic-Regular.ttf.b64.part-*)
+          if (( ${#parts[@]} > 0 )); then
+            cat "${parts[@]}" | base64 -d > release/UdonGothic-Regular.ttf
+            changed=1
+          fi
+          if [[ "${changed}" -eq 0 ]]; then
+            echo "Fonts already materialized"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- source/OpenMono-Regular.ttf source/BIZUDGothic-Regular.ttf release/UdonGothic-Regular.ttf
+          git rm -f --ignore-unmatch -- source/OpenMono-Regular.ttf.b64
+          if (( ${#parts[@]} > 0 )); then
+            git rm -f -- "${parts[@]}"
+          fi
+          git commit -m "Store Regular masters and UdonGothic-Regular.ttf"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Install FontForge
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fontforge
+
+      - name: Install Python packages
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+
+      - name: FontForge
+        run: fontforge -lang=py -script fontforge_script.py --debug
+
+      - name: fontTools
+        run: .venv/bin/python fonttools_script.py
+
+      - name: Move TTFs the way make.ps1 does
+        run: |
+          version="$(awk -F= '/^VERSION/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' build.ini)"
+          timestamp="$(date -u +%Y%m%d%H%M%S)"
+          dest="release_files/build_${timestamp}/UdonGothic_${version}"
+          mkdir -p "${dest}"
+          shopt -s nullglob
+          files=(build/UdonGothic*-*.ttf)
+          if (( ${#files[@]} == 0 )); then
+            echo "No TTF matched build/UdonGothic*-*.ttf" >&2
+            exit 1
+          fi
+          mv "${files[@]}" "${dest}/"
+          find release_files -type f -print
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UdonGothic-${{ github.sha }}
+          path: release_files/**/*.ttf
+          if-no-files-found: error
