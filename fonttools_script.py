@@ -42,8 +42,8 @@ def edit_fonts(specific_variant: str):
     filenames = glob.glob(f"{BUILD_FONTS_DIR}/{file_pattern}")
     # ファイルが見つからない場合はエラー
     if len(filenames) == 0:
-        print(f"Error: {file_pattern} not found")
-        return
+        print(f"Error: {file_pattern} not found", file=sys.stderr)
+        sys.exit(1)
     paths = [Path(f) for f in filenames]
     for path in paths:
         print(f"edit {str(path)}")
@@ -147,7 +147,7 @@ def fix_font_tables(style, variant):
     )
 
     # ファイル名を変更
-    os.rename(
+    os.replace(
         f"{BUILD_FONTS_DIR}/{output_name_base}_os2_post.ttf",
         f"{BUILD_FONTS_DIR}/{completed_name_base}.ttf",
     )

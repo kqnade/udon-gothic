@@ -51,6 +51,9 @@ Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/
 
 [Udon Gothic]
 Copyright 2026 The Udon Gothic Project Authors
+
+[Ideographic space]
+Copyright (c) 2022, Yuko OTAWARA
 """  # noqa: E501
 
 options = {}
@@ -63,14 +66,13 @@ def main():
     get_options()
     if options.get("unknown-option"):
         usage()
-        return
+        sys.exit(1)
 
     # buildディレクトリを作成する
+    # --do-not-delete-build-dir の並列実行でも mkdir が衝突しないようにする
     if os.path.exists(BUILD_FONTS_DIR) and not options.get("do-not-delete-build-dir"):
         shutil.rmtree(BUILD_FONTS_DIR)
-        os.mkdir(BUILD_FONTS_DIR)
-    if not os.path.exists(BUILD_FONTS_DIR):
-        os.mkdir(BUILD_FONTS_DIR)
+    os.makedirs(BUILD_FONTS_DIR, exist_ok=True)
 
     generate_font(
         jp_style="Regular",
@@ -151,7 +153,7 @@ def generate_font(jp_style, eng_style, merged_style):
 
     # 日本語文書に頻出する記号を英語フォントから削除する
     if options.get("jpdoc"):
-        remove_jpdoc_symbols(eng_font)
+        remove_jpdoc_symbols(jp_font, eng_font)
 
     # いくつかのグリフ形状に調整を加える
     adjust_some_glyph(jp_font, eng_font)
@@ -394,7 +396,7 @@ def transform_italic_glyphs(font):
         glyph.width = orig_width
 
 
-def remove_jpdoc_symbols(eng_font):
+def remove_jpdoc_symbols(jp_font, eng_font):
     """日本語文書に頻出する記号を削除する"""
     eng_font.selection.none()
     # § (U+00A7)
@@ -414,7 +416,7 @@ def remove_jpdoc_symbols(eng_font):
     # ■-□ (U+25A0-U+25A1)
     eng_font.selection.select(("more", "ranges"), 0x25A0, 0x25A1)
     # ▲-△ (U+25B2-U+25B3)
-    eng_font.selection.select(("more", "ranges"), 0x25A0, 0x25B3)
+    eng_font.selection.select(("more", "ranges"), 0x25B2, 0x25B3)
     # ▼-▽ (U+25BC-U+25BD)
     eng_font.selection.select(("more", "ranges"), 0x25BC, 0x25BD)
     # ◆-◇ (U+25C6-U+25C7)
@@ -466,8 +468,17 @@ def remove_jpdoc_symbols(eng_font):
     # ⊆-⊇ (U+2286-U+2287)
     eng_font.selection.select(("more", "ranges"), 0x2286, 0x2287)
     # ─-╿ (Box Drawing) (U+2500-U+257F)
-    # TODO 日本語フォントに存在するものだけ削除して、存在しないものは全角化する
-    eng_font.selection.select(("more", "ranges"), 0x2500, 0x257F)
+    # 日本語側にあるものだけ英字側から消す。無いものは英字側に残す。
+    jp_box = {
+        glyph.unicode
+        for glyph in jp_font.glyphs()
+        if glyph.isWorthOutputting() and 0x2500 <= glyph.unicode <= 0x257F
+    }
+    for uni in sorted(jp_box):
+        try:
+            eng_font.selection.select(("more", "unicode"), uni)
+        except ValueError:
+            continue
     for glyph in eng_font.selection.byGlyphs:
         if glyph.isWorthOutputting():
             glyph.clear()
@@ -567,25 +578,7 @@ def down_scale_redundant_size_glyph(eng_font):
 
 def scale_glyph(glyph, scale_x, scale_y):
     """グリフのスケールを調整する"""
-    original_width = glyph.width
-    # スケール前の中心位置を求める
-    before_bb = glyph.boundingBox()
-    before_center_x = (before_bb[0] + before_bb[2]) / 2
-    before_center_y = (before_bb[1] + before_bb[3]) / 2
-    # スケール変換
-    glyph.transform(psMat.scale(scale_x, scale_y))
-    # スケール後の中心位置を求める
-    after_bb = glyph.boundingBox()
-    after_center_x = (after_bb[0] + after_bb[2]) / 2
-    after_center_y = (after_bb[1] + after_bb[3]) / 2
-    # 拡大で増えた分を考慮して中心位置を調整
-    glyph.transform(
-        psMat.translate(
-            before_center_x - after_center_x,
-            before_center_y - after_center_y,
-        )
-    )
-    glyph.width = original_width
+    scale_glyph_from_center(glyph, scale_x, scale_y)
 
 
 def visualize_zenkaku_space(jp_font):
