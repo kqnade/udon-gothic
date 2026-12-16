@@ -29,7 +29,9 @@ $option_and_output_folder = @(
     @("--hidden-zenkaku-space --35 --jpdoc", "35HSJPDOC-") # ビルド 3:5 全角スペース不可視 JPDOC版
 )
 
-$failed = @(
+# 各ワーカーは "ok TOKEN" か "ng TOKEN" だけを返す。
+# 外部コマンドの標準出力をそのまま返すと、成功ログまで失敗扱いになる。
+$results = @(
     $option_and_output_folder | Foreach-Object -ThrottleLimit 4 -Parallel {
         $opt = $_[0].Trim()
         $token = $_[1]
@@ -39,21 +41,24 @@ $failed = @(
             $ffArgs += ($opt -split '\s+')
         }
         Write-Host "fontforge script start. option: `"$opt`""
-        & $ff .\fontforge_script.py @ffArgs
+        & $ff .\fontforge_script.py @ffArgs | Out-Host
         if ($LASTEXITCODE -ne 0) {
             Write-Error "fontforge failed for $token"
-            return $token
+            return "ng $token"
         }
         Write-Host "fonttools script start. option: `"$token`""
-        & python .\fonttools_script.py $token
+        & python .\fonttools_script.py $token | Out-Host
         if ($LASTEXITCODE -ne 0) {
             Write-Error "fonttools failed for $token"
-            return $token
+            return "ng $token"
         }
+        return "ok $token"
     }
 )
-if ($failed.Count -gt 0) {
-    Write-Error ("Build failed: " + ($failed -join ", "))
+$ok = @($results | Where-Object { $_ -like "ok *" })
+$failed = @($results | Where-Object { $_ -like "ng *" })
+if ($ok.Count -ne $option_and_output_folder.Count -or $failed.Count -gt 0) {
+    Write-Error ("Build failed. ok=$($ok.Count)/$($option_and_output_folder.Count) failed=$($failed -join ', ')")
     exit 1
 }
 
