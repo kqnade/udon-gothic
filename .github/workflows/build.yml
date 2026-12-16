@@ -5,7 +5,7 @@ name: Build
 
 on:
   push:
-    branches: [main, cursor/eight-cut-release-47fb]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -14,28 +14,9 @@ jobs:
     name: FontForge then fontTools
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
-
-      - name: Store Bold source fonts
-        if: github.event_name == 'push' && github.ref == 'refs/heads/cursor/eight-cut-release-47fb'
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          om=source/OpenMono-Bold.ttf.b64
-          parts=(source/BIZUDGothic-Bold.ttf.b64.part-*)
-          if [[ ! -f "${om}" || ${#parts[@]} -ne 5 ]]; then
-            exit 0
-          fi
-          base64 -d "${om}" > source/OpenMono-Bold.ttf
-          cat "${parts[@]}" | base64 -d > source/BIZUDGothic-Bold.ttf
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- source/OpenMono-Bold.ttf source/BIZUDGothic-Bold.ttf
-          git rm -f -- "${om}" "${parts[@]}"
-          git commit -m "Store Bold source faces"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Install FontForge
         run: |
