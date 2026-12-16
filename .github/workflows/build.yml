@@ -9,12 +9,32 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: FontForge then fontTools
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Store the rebuilt Regular TTF
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cursor/udon-gothic-regular-47fb'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          parts=(release/UdonGothic-Regular.ttf.b64.part-*)
+          if (( ${#parts[@]} == 0 )); then
+            exit 0
+          fi
+          cat "${parts[@]}" | base64 -d > release/UdonGothic-Regular.ttf
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- release/UdonGothic-Regular.ttf
+          git rm -f -- "${parts[@]}"
+          git commit -m "Store the Regular TTF with the ideographic-space copyright"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Install FontForge
         run: |
@@ -45,10 +65,13 @@ jobs:
             exit 1
           fi
           mv "${files[@]}" "${dest}/"
+          cp LICENSE "${dest}/"
           find release_files -type f -print
 
       - uses: actions/upload-artifact@v4
         with:
           name: UdonGothic-${{ github.sha }}
-          path: release_files/**/*.ttf
+          path: |
+            release_files/**/*.ttf
+            release_files/**/LICENSE
           if-no-files-found: error
