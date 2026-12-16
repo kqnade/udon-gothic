@@ -83,6 +83,11 @@ jobs:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    # One publish at a time. GitHub queues by when the job started waiting,
+    # not by push order, so the script also skips a commit that is no longer main.
+    concurrency:
+      group: udon-gothic-release
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -105,9 +110,25 @@ jobs:
             printf '%s\n' "${files[@]}" >&2
             exit 1
           fi
-          notes="Udon Gothic ${version}. Eight cuts: Regular (400) and Bold (700), each at 1:2 and at 3:5 (UDEV 35), each with ligatures off and on (LG). A push to main replaces this release and points the ${version} tag at that commit."
+          notes="Udon Gothic ${version}. Eight cuts: Regular (400) and Bold (700), each at 1:2 and at 3:5 (UDEV 35), each with ligatures off and on (LG). A push to main replaces this release when that commit is still the tip of main."
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [[ "${main_sha}" != "${GITHUB_SHA}" ]]; then
+            echo "main is ${main_sha}; this run is ${GITHUB_SHA}. Leaving the release alone."
+            exit 0
+          fi
           if gh release view "${version}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release delete "${version}" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag
+          fi
+          tag_path="repos/${GITHUB_REPOSITORY}/git/ref/tags/${version}"
+          if tag_json="$(gh api "${tag_path}" 2>/dev/null)"; then
+            obj_type="$(jq -r '.object.type' <<<"${tag_json}")"
+            obj_sha="$(jq -r '.object.sha' <<<"${tag_json}")"
+            if [[ "${obj_type}" == "tag" ]]; then
+              obj_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${obj_sha}" --jq .object.sha)"
+            fi
+            if [[ "${obj_sha}" != "${GITHUB_SHA}" ]]; then
+              gh api --method DELETE "${tag_path}"
+            fi
           fi
           gh release create "${version}" "${files[@]}" \
             --repo "${GITHUB_REPOSITORY}" \

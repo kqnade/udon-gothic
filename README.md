@@ -15,7 +15,7 @@ BIZ UD Gothic publishes two weights, Regular (400) and Bold (700). Those are the
 | 3:5 | off | `UdonGothic35-Regular.ttf` | `UdonGothic35-Bold.ttf` |
 | 3:5 | on (LG) | `UdonGothic35LG-Regular.ttf` | `UdonGothic35LG-Bold.ttf` |
 
-`release/UdonGothic-Regular.ttf` is a checked-in sample. The commands below write the eight files under `build/` and do not replace that sample. A push to `main` builds them again and publishes them on the GitHub Release named by `VERSION` in `build.ini` (currently `v0.1.0`). A later push of the same version replaces that release. Pull requests build the fonts and upload them as workflow artifacts, and do not publish a release.
+`release/UdonGothic-Regular.ttf` is a checked-in sample. The commands below write the eight files under `build/` and do not replace that sample. A push to `main` builds them again and publishes them on the GitHub Release named by `VERSION` in `build.ini` (currently `v0.1.0`). A later push of the same version replaces that release when that commit is still the tip of `main`. A run for an older commit leaves the release alone. If the version tag points at another commit, the job deletes that tag before creating the release. Pull requests build the fonts and upload them as workflow artifacts, and do not publish a release.
 
 ## Thanks
 
@@ -42,7 +42,7 @@ fontforge -lang=py -script fontforge_script.py --35 --liga --do-not-delete-build
 
 `--debug` still stops after Regular, which is what the VS Code launch uses. On Windows, `make.ps1` runs the same four option sets, then moves the TTFs into `release_files/`.
 
-[`.github/workflows/build.yml`](.github/workflows/build.yml) runs that pair on Ubuntu. On a push to `main` it creates or replaces the GitHub Release for `VERSION` and uploads the eight TTFs and `LICENSE`.
+[`.github/workflows/build.yml`](.github/workflows/build.yml) runs that pair on Ubuntu. On a push to `main` it creates or replaces the GitHub Release for `VERSION` and uploads the eight TTFs and `LICENSE`, and only when that commit is still the tip of `main`.
 
 `source/BIZUDGothic-Regular.ttf` and `source/BIZUDGothic-Bold.ttf` are BIZ UDGothic v1.051. `source/OpenMono-Regular.ttf` and `source/OpenMono-Bold.ttf` are OpenMono Normal at commit `6a91729`, not Condensed, Nerd, or Kinky.
 
