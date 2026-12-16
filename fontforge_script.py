@@ -74,6 +74,8 @@ def main():
         shutil.rmtree(BUILD_FONTS_DIR)
     os.makedirs(BUILD_FONTS_DIR, exist_ok=True)
 
+    # BIZ UD Gothic publishes Regular (400) and Bold (700) only.
+    # Italic, BoldItalic, and OpenMono's other weights have no Japanese face.
     generate_font(
         jp_style="Regular",
         eng_style="Regular",
@@ -87,16 +89,6 @@ def main():
         jp_style="Bold",
         eng_style="Bold",
         merged_style="Bold",
-    )
-    generate_font(
-        jp_style="Regular",
-        eng_style="Italic",
-        merged_style="Italic",
-    )
-    generate_font(
-        jp_style="Bold",
-        eng_style="BoldItalic",
-        merged_style="BoldItalic",
     )
 
 

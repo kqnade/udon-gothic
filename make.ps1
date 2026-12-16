@@ -9,24 +9,13 @@ New-Item -ItemType Directory -Force -Path ".\release_files\"
 # ビルドフォルダを削除
 Remove-Item -Path .\build -Recurse -Force
 
-# 並列処理内で、処理が重いNerd Fontsのビルドを優先して処理する
+# Regular (400) と Bold (700) だけ。各回が両方のウェイトを書く。
+# 35 は 3:5 幅。LG は OpenMono の calt を残す。
 $option_and_output_folder = @(
-    @("--nerd-font", "NF-"), # ビルド 1:2幅 + Nerd Fonts
-    @("--35 --nerd-font", "35NF-"), # ビルド 3:5幅 + Nerd Fonts
-    @("--nerd-font --liga", "NFLG-"), # ビルド 1:2幅 + Nerd Fonts + リガチャ
-    @("--35 --nerd-font --liga", "35NFLG-"), # ビルド 3:5幅 + Nerd Fonts + リガチャ
-    @("", "-"), # ビルド 1:2幅
-    @("--35", "35-"), # ビルド 3:5幅
-    @("--liga", "LG-"), # ビルド 1:2幅 + リガチャ
-    @("--35 --liga", "35LG-"), # ビルド 3:5幅 + リガチャ
-    @("--jpdoc", "JPDOC-"), # ビルド 1:2幅 JPDOC版
-    @("--35 --jpdoc", "35JPDOC-"), # ビルド 3:5幅 JPDOC版
-    @("--hidden-zenkaku-space ", "HS-"), # ビルド 1:2 全角スペース不可視
-    @("--hidden-zenkaku-space --35", "35HS-"), # ビルド 3:5 全角スペース不可視
-    @("--hidden-zenkaku-space --liga", "HSLG-"), # ビルド 1:2 全角スペース不可視 + リガチャ
-    @("--hidden-zenkaku-space --35 --liga", "35HSLG-"), # ビルド 3:5 全角スペース不可視 + リガチャ
-    @("--hidden-zenkaku-space --jpdoc", "HSJPDOC-"), # ビルド 1:2 全角スペース不可視 JPDOC版
-    @("--hidden-zenkaku-space --35 --jpdoc", "35HSJPDOC-") # ビルド 3:5 全角スペース不可視 JPDOC版
+    @("", "-"), # 1:2幅
+    @("--35", "35-"), # 3:5幅
+    @("--liga", "LG-"), # 1:2幅 + リガチャ
+    @("--35 --liga", "35LG-") # 3:5幅 + リガチャ
 )
 
 # 各ワーカーは "ok TOKEN" か "ng TOKEN" だけを返す。
@@ -63,8 +52,6 @@ if ($ok.Count -ne $option_and_output_folder.Count -or $failed.Count -gt 0) {
 }
 
 $move_file_src_dest = @(
-    @("UdonGothic*HS*-*.ttf", "UdonGothic_HS_$version"),
-    @("UdonGothic*NF*-*.ttf", "UdonGothic_NF_$version"),
     @("UdonGothic*-*.ttf", "UdonGothic_$version")
 )
 

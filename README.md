@@ -2,9 +2,20 @@
 
 Udon Gothic is a programming font. Latin, Greek, Cyrillic, and the shared symbols come from [OpenMono](https://github.com/anomalyco/openmono). Japanese comes from [BIZ UD Gothic](https://github.com/googlefonts/morisawa-biz-ud-gothic).
 
-The build is [UDEV Gothic](https://github.com/yuru7/udev-gothic) by yuru7, with OpenMono in the place of JetBrains Mono. Thank you to yuru7 for the FontForge and fontTools pipeline, the width rules, the visible ideographic space, and `make.ps1`. UDEV Gothic does not ship a GitHub Actions workflow. `make.ps1` is the release driver, and this repo keeps that script: the same option list, the same FontForge-then-fontTools steps, and the same `release_files/` layout.
+The build is [UDEV Gothic](https://github.com/yuru7/udev-gothic) by yuru7, with OpenMono in the place of JetBrains Mono. Thank you to yuru7 for the FontForge and fontTools pipeline, the width rules, the visible ideographic space, and `make.ps1`. UDEV Gothic does not ship a GitHub Actions workflow. This repo keeps the FontForge-then-fontTools steps. `make.ps1` and GitHub Actions build the eight cuts below.
 
-This cut vendors Regular only. The commands below write `build/UdonGothic-Regular.ttf`. `release/UdonGothic-Regular.ttf` is the checked-in Regular, and those commands do not replace it. Bold, italic, ligatures, the 3:5 width, JPDOC, and Nerd Fonts stay in `make.ps1` and are not built here.
+BIZ UD Gothic publishes two weights, Regular (400) and Bold (700). Those are the only weights built. OpenMono also has Thin, ExtraLight, Light, Medium, SemiBold, ExtraBold, Black, and italics. BIZ UD Gothic has no face for those, so they are not built. Italic and Bold Italic are not synthesized from Regular or Bold.
+
+`35` is UDEV Gothic's 3:5 width (`--35`), not a font weight. `LG` keeps OpenMono's `calt` ligatures (`--liga`). The release is these eight files:
+
+| Width | Ligatures | Regular (400) | Bold (700) |
+| --- | --- | --- | --- |
+| 1:2 | off | `UdonGothic-Regular.ttf` | `UdonGothic-Bold.ttf` |
+| 1:2 | on (LG) | `UdonGothicLG-Regular.ttf` | `UdonGothicLG-Bold.ttf` |
+| 3:5 | off | `UdonGothic35-Regular.ttf` | `UdonGothic35-Bold.ttf` |
+| 3:5 | on (LG) | `UdonGothic35LG-Regular.ttf` | `UdonGothic35LG-Bold.ttf` |
+
+`release/UdonGothic-Regular.ttf` is a checked-in sample. The commands below write the eight files under `build/` and do not replace that sample. A push to `main` builds them again and publishes them on the GitHub Release named by `VERSION` in `build.ini` (currently `v0.1.0`). A later push of the same version replaces that release when that commit is still the tip of `main`. A run for an older commit leaves the release alone. If the version tag points at another commit, the job deletes that tag before creating the release. Pull requests build the fonts and upload them as workflow artifacts, and do not publish a release.
 
 ## Thanks
 
@@ -19,15 +30,21 @@ FontForge `20230101`, Python `>= 3.12`.
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-fontforge -lang=py -script fontforge_script.py --debug
-.venv/bin/python fonttools_script.py
+fontforge -lang=py -script fontforge_script.py
+fontforge -lang=py -script fontforge_script.py --liga --do-not-delete-build-dir
+fontforge -lang=py -script fontforge_script.py --35 --do-not-delete-build-dir
+fontforge -lang=py -script fontforge_script.py --35 --liga --do-not-delete-build-dir
+.venv/bin/python fonttools_script.py -
+.venv/bin/python fonttools_script.py LG-
+.venv/bin/python fonttools_script.py 35-
+.venv/bin/python fonttools_script.py 35LG-
 ```
 
-`--debug` stops after Regular, which is the style this tree can build. On Windows, `make.ps1` is the full driver from UDEV Gothic. It calls `ffpython` and then `fonttools_script.py` for each variant, then moves the TTFs into `release_files/`. Those other variants need source files that are not in this cut.
+`--debug` still stops after Regular, which is what the VS Code launch uses. On Windows, `make.ps1` runs the same four option sets, then moves the TTFs into `release_files/`.
 
-[`.github/workflows/build.yml`](.github/workflows/build.yml) runs that same FontForge-then-fontTools pair on Ubuntu, for the default 1:2 Regular build, and uploads the TTF.
+[`.github/workflows/build.yml`](.github/workflows/build.yml) runs that pair on Ubuntu. On a push to `main` it creates or replaces the GitHub Release for `VERSION` and uploads the eight TTFs and `LICENSE`, and only when that commit is still the tip of `main`.
 
-`source/BIZUDGothic-Regular.ttf` is BIZ UDGothic v1.051. `source/OpenMono-Regular.ttf` is OpenMono Normal, not Condensed, Nerd, or Kinky.
+`source/BIZUDGothic-Regular.ttf` and `source/BIZUDGothic-Bold.ttf` are BIZ UDGothic v1.051. `source/OpenMono-Regular.ttf` and `source/OpenMono-Bold.ttf` are OpenMono Normal at commit `6a91729`, not Condensed, Nerd, or Kinky.
 
 ## License
 
