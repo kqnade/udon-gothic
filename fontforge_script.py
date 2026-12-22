@@ -7,6 +7,7 @@ import math
 import os
 import shutil
 import sys
+import tempfile
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -49,6 +50,9 @@ Copyright (c) 2026, Anomaly.
 [BIZ UDGothic]
 Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho)
 
+[Nerd Fonts]
+Copyright (c) 2014, Ryan L McIntyre https://ryanlmcintyre.com
+
 [Udon Gothic]
 Copyright 2026 The Udon Gothic Project Authors
 
@@ -58,7 +62,9 @@ Copyright (c) 2022, Yuko OTAWARA
 
 options = {}
 hack_font = None
-nerd_font = None
+# Keep renamed Symbols fonts open until the process ends.
+opened_nerd_fonts = []
+nerd_font_temp_paths = []
 
 
 def main():
@@ -76,20 +82,28 @@ def main():
 
     # BIZ UD Gothic publishes Regular (400) and Bold (700) only.
     # Italic, BoldItalic, and OpenMono's other weights have no Japanese face.
-    generate_font(
-        jp_style="Regular",
-        eng_style="Regular",
-        merged_style="Regular",
-    )
+    try:
+        generate_font(
+            jp_style="Regular",
+            eng_style="Regular",
+            merged_style="Regular",
+        )
 
-    if options.get("debug"):
-        return
+        if options.get("debug"):
+            return
 
-    generate_font(
-        jp_style="Bold",
-        eng_style="Bold",
-        merged_style="Bold",
-    )
+        generate_font(
+            jp_style="Bold",
+            eng_style="Bold",
+            merged_style="Bold",
+        )
+    finally:
+        for path in nerd_font_temp_paths:
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+        nerd_font_temp_paths.clear()
 
 
 def usage():
@@ -632,41 +646,44 @@ def add_box_drawing_block_elements(jp_font, eng_font):
 
 def add_nerd_font_glyphs(jp_font, eng_font):
     """Nerd Fontのグリフを追加する"""
-    global nerd_font
-    # Nerd Fontのグリフを追加する
-    if nerd_font is None:
-        nerd_font = fontforge.open(f"{SOURCE_FONTS_DIR}/SymbolsNerdFont-Regular.ttf")
-        nerd_font.em = EM_ASCENT + EM_DESCENT
-        glyph_names = set()
-        for nerd_glyph in nerd_font.glyphs():
-            # Nerd Fontsのグリフ名をユニークにするため接尾辞を付ける
-            nerd_glyph.glyphname = f"{nerd_glyph.glyphname}-nf"
-            # postテーブルでのグリフ名重複対策
-            # fonttools merge で合成した後、MacOSで `'post'テーブルの使用性` エラーが発生することへの対処
-            if nerd_glyph.glyphname in glyph_names:
-                nerd_glyph.glyphname = f"{nerd_glyph.glyphname}-{nerd_glyph.encoding}"
-            glyph_names.add(nerd_glyph.glyphname)
-            # 幅を調整する
-            half_width = eng_font[0x0030].width
-            # Powerline Symbols の調整
-            if 0xE0B0 <= nerd_glyph.unicode <= 0xE0D7:
-                # 位置と幅合わせ
-                if nerd_glyph.width < half_width:
-                    nerd_glyph.transform(
-                        psMat.translate((half_width - nerd_glyph.width) / 2, 0)
-                    )
-                elif nerd_glyph.width > half_width:
-                    nerd_glyph.transform(psMat.scale(half_width / nerd_glyph.width, 1))
-                # グリフの高さ・位置を調整する
-                nerd_glyph.transform(psMat.scale(1, 1.21))
-                nerd_glyph.transform(psMat.translate(0, -24))
-            elif nerd_glyph.width < (EM_ASCENT + EM_DESCENT) * 0.6:
-                # 幅が狭いグリフは中央寄せとみなして調整する
+    # Open a unique copy. After merge, closing the Japanese font poisons the original path.
+    fd, nerd_font_path = tempfile.mkstemp(prefix="SymbolsNerdFont-", suffix=".ttf")
+    nerd_font_temp_paths.append(nerd_font_path)
+    os.close(fd)
+    shutil.copy(f"{SOURCE_FONTS_DIR}/SymbolsNerdFont-Regular.ttf", nerd_font_path)
+    nerd_font = fontforge.open(nerd_font_path)
+    opened_nerd_fonts.append(nerd_font)
+    nerd_font.em = EM_ASCENT + EM_DESCENT
+    glyph_names = set()
+    for nerd_glyph in nerd_font.glyphs():
+        # Nerd Fontsのグリフ名をユニークにするため接尾辞を付ける
+        nerd_glyph.glyphname = f"{nerd_glyph.glyphname}-nf"
+        # postテーブルでのグリフ名重複対策
+        # fonttools merge で合成した後、MacOSで `'post'テーブルの使用性` エラーが発生することへの対処
+        if nerd_glyph.glyphname in glyph_names:
+            nerd_glyph.glyphname = f"{nerd_glyph.glyphname}-{nerd_glyph.encoding}"
+        glyph_names.add(nerd_glyph.glyphname)
+        # 幅を調整する
+        half_width = eng_font[0x0030].width
+        # Powerline Symbols の調整
+        if 0xE0B0 <= nerd_glyph.unicode <= 0xE0D7:
+            # 位置と幅合わせ
+            if nerd_glyph.width < half_width:
                 nerd_glyph.transform(
                     psMat.translate((half_width - nerd_glyph.width) / 2, 0)
                 )
-            # 幅を設定
-            nerd_glyph.width = half_width
+            elif nerd_glyph.width > half_width:
+                nerd_glyph.transform(psMat.scale(half_width / nerd_glyph.width, 1))
+            # グリフの高さ・位置を調整する
+            nerd_glyph.transform(psMat.scale(1, 1.21))
+            nerd_glyph.transform(psMat.translate(0, -24))
+        elif nerd_glyph.width < (EM_ASCENT + EM_DESCENT) * 0.6:
+            # 幅が狭いグリフは中央寄せとみなして調整する
+            nerd_glyph.transform(
+                psMat.translate((half_width - nerd_glyph.width) / 2, 0)
+            )
+        # 幅を設定
+        nerd_glyph.width = half_width
     # 日本語フォントにマージするため、既に存在する場合は削除する
     for nerd_glyph in nerd_font.glyphs():
         if nerd_glyph.unicode != -1:

@@ -1,4 +1,4 @@
-# FontForge, then fontTools, for the eight cuts this repo can build.
+# FontForge, then fontTools, for the sixteen cuts this repo can build.
 # A push to main also publishes those TTFs on the GitHub Release for VERSION.
 
 name: Build
@@ -35,6 +35,10 @@ jobs:
           fontforge -lang=py -script fontforge_script.py --liga --do-not-delete-build-dir
           fontforge -lang=py -script fontforge_script.py --35 --do-not-delete-build-dir
           fontforge -lang=py -script fontforge_script.py --35 --liga --do-not-delete-build-dir
+          fontforge -lang=py -script fontforge_script.py --nerd-font --do-not-delete-build-dir
+          fontforge -lang=py -script fontforge_script.py --nerd-font --liga --do-not-delete-build-dir
+          fontforge -lang=py -script fontforge_script.py --35 --nerd-font --do-not-delete-build-dir
+          fontforge -lang=py -script fontforge_script.py --35 --nerd-font --liga --do-not-delete-build-dir
 
       - name: fontTools
         run: |
@@ -43,8 +47,12 @@ jobs:
           .venv/bin/python fonttools_script.py LG-
           .venv/bin/python fonttools_script.py 35-
           .venv/bin/python fonttools_script.py 35LG-
+          .venv/bin/python fonttools_script.py NF-
+          .venv/bin/python fonttools_script.py NFLG-
+          .venv/bin/python fonttools_script.py 35NF-
+          .venv/bin/python fonttools_script.py 35NFLG-
 
-      - name: Collect the eight TTFs
+      - name: Collect the sixteen TTFs
         run: |
           set -euo pipefail
           version="$(awk -F= '/^VERSION/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' build.ini)"
@@ -59,6 +67,14 @@ jobs:
             UdonGothic35-Bold.ttf
             UdonGothic35LG-Regular.ttf
             UdonGothic35LG-Bold.ttf
+            UdonGothicNF-Regular.ttf
+            UdonGothicNF-Bold.ttf
+            UdonGothicNFLG-Regular.ttf
+            UdonGothicNFLG-Bold.ttf
+            UdonGothic35NF-Regular.ttf
+            UdonGothic35NF-Bold.ttf
+            UdonGothic35NFLG-Regular.ttf
+            UdonGothic35NFLG-Bold.ttf
           )
           for name in "${expected[@]}"; do
             if [[ ! -f "build/${name}" ]]; then
@@ -105,12 +121,12 @@ jobs:
           set -euo pipefail
           version="$(awk -F= '/^VERSION/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' build.ini)"
           mapfile -t files < <(find dist -type f \( -name '*.ttf' -o -name 'LICENSE' \) | sort)
-          if (( ${#files[@]} != 9 )); then
-            echo "Expected 8 TTFs and LICENSE, found ${#files[@]}" >&2
+          if (( ${#files[@]} != 17 )); then
+            echo "Expected 16 TTFs and LICENSE, found ${#files[@]}" >&2
             printf '%s\n' "${files[@]}" >&2
             exit 1
           fi
-          notes="Udon Gothic ${version}. Eight cuts: Regular (400) and Bold (700), each at 1:2 and at 3:5 (UDEV 35), each with ligatures off and on (LG). A push to main replaces this release when that commit is still the tip of main."
+          notes="Udon Gothic ${version}. Sixteen cuts: Regular (400) and Bold (700), each at 1:2 and at 3:5 (UDEV 35), each with ligatures off and on (LG), each without and with Nerd Fonts (NF). A push to main replaces this release when that commit is still the tip of main."
           main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           if [[ "${main_sha}" != "${GITHUB_SHA}" ]]; then
             echo "main is ${main_sha}; this run is ${GITHUB_SHA}. Leaving the release alone."
