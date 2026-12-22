@@ -10,8 +10,12 @@ New-Item -ItemType Directory -Force -Path ".\release_files\"
 Remove-Item -Path .\build -Recurse -Force
 
 # Regular (400) と Bold (700) だけ。各回が両方のウェイトを書く。
-# 35 は 3:5 幅。LG は OpenMono の calt を残す。
+# 35 は 3:5 幅。LG は OpenMono の calt を残す。NF は Nerd Fonts を足す。
 $option_and_output_folder = @(
+    @("--nerd-font", "NF-"), # 1:2幅 + Nerd Fonts
+    @("--35 --nerd-font", "35NF-"), # 3:5幅 + Nerd Fonts
+    @("--nerd-font --liga", "NFLG-"), # 1:2幅 + Nerd Fonts + リガチャ
+    @("--35 --nerd-font --liga", "35NFLG-"), # 3:5幅 + Nerd Fonts + リガチャ
     @("", "-"), # 1:2幅
     @("--35", "35-"), # 3:5幅
     @("--liga", "LG-"), # 1:2幅 + リガチャ
