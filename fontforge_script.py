@@ -648,11 +648,11 @@ def add_nerd_font_glyphs(jp_font, eng_font):
     """Nerd Fontのグリフを追加する"""
     # Open a unique copy. After merge, closing the Japanese font poisons the original path.
     fd, nerd_font_path = tempfile.mkstemp(prefix="SymbolsNerdFont-", suffix=".ttf")
+    nerd_font_temp_paths.append(nerd_font_path)
     os.close(fd)
     shutil.copy(f"{SOURCE_FONTS_DIR}/SymbolsNerdFont-Regular.ttf", nerd_font_path)
     nerd_font = fontforge.open(nerd_font_path)
     opened_nerd_fonts.append(nerd_font)
-    nerd_font_temp_paths.append(nerd_font_path)
     nerd_font.em = EM_ASCENT + EM_DESCENT
     glyph_names = set()
     for nerd_glyph in nerd_font.glyphs():
